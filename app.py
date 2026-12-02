@@ -3599,7 +3599,7 @@ def interacao_controle_bot(d, tipo, dados, nome, opcoes, uid):
 # Hierarquia da staff: cada cargo tem os seus poderes no Kyzen Bot
 #   Quem precisa de algo acima do próprio nível manda um pedido de aprovação.
 # ---------------------------------------------------------------------------
-PERM_AUDITORIA = 1 << 7
+PERM_USAR_COMANDOS = 1 << 31
 RANKS = [  # (nível, nome, ID do cargo)
     (1, "Helper", "1497068096450465792"),
     (2, "Junior Staff", "1504676074641162240"),
@@ -3655,10 +3655,16 @@ COMANDOS += [
     {"name": "destrancar", "description": "Destrancar este canal (Mod+)"},
 ]
 
-# Quem vê cada comando na lista do Discord (o bot ainda confere o nível de cada um)
-_VISIVEL = {PERM_AUDITORIA: ("Advertir membro", "Advertir autor", "advertir", "historico", "perdoar", "limpar",
-                             "lento", "castigo", "expulsar", "banir", "desbanir", "trancar", "destrancar"),
-            PERM_GERENCIAR_SERVIDOR: ("painel-ticket", "painel-cargos", "painel-formulario", "agendar"),
+# A hierarquia da staff é verificada pelos handlers, inclusive para avisos verbais.
+# Não exigir uma permissão nativa de moderação ou auditoria para abrir esses comandos.
+COMANDOS_MODERACAO = {"Advertir membro", "Advertir autor", "advertir", "historico", "perdoar", "limpar",
+                     "lento", "castigo", "expulsar", "banir", "desbanir", "trancar", "destrancar"}
+for _c in COMANDOS:
+    if _c["name"] in COMANDOS_MODERACAO:
+        _c["default_member_permissions"] = None
+
+# Quem vê os demais comandos na lista do Discord.
+_VISIVEL = {PERM_GERENCIAR_SERVIDOR: ("painel-ticket", "painel-cargos", "painel-formulario", "agendar"),
             PERM_EVENTOS: ("sorteio", "war")}
 for _bit, _nomes in _VISIVEL.items():
     for _c in COMANDOS:
@@ -6025,6 +6031,104 @@ def registrar_comandos():
     except (urllib.error.URLError, KeyError, ValueError) as e:
         registro = f"erro: {str(e)[:120]}"
     return privado(jsonify({"ok": True, "comandos": [c.get("name") for c in feitos], "registro_punicoes": registro}))
+
+
+def plano_permissoes_moderacao(gid, roles, canais):
+    """Corrige somente o bit de comandos dos cargos da staff, preservando os demais."""
+    por_id = {str(r["id"]): r for r in roles}
+    base = int(por_id[gid].get("permissions") or 0)
+    staff = {rid: por_id[rid] for rid in NIVEL_DO_CARGO if rid in por_id}
+    def mapa(canal):
+        return {str(o["id"]): (int(o.get("allow") or 0), int(o.get("deny") or 0))
+                for o in canal.get("permission_overwrites") or []}
+
+    plano = []
+    for rid, cargo in staff.items():
+        p = int(cargo.get("permissions") or 0)
+        if not (base | p) & (PERM_USAR_COMANDOS | PERM_ADMIN):
+            plano.append({"tipo": "cargo", "id": rid, "nome": cargo["name"],
+                          "dados": {"permissions": str(p | PERM_USAR_COMANDOS)}})
+    categorias = {str(c["id"]): mapa(c) for c in canais if c.get("type") == 4}
+    for c in canais:
+        if c.get("type") not in (0, 2, 4, 5, 13, 15, 16):
+            continue
+        ow = mapa(c)
+        if c.get("type") != 4 and str(c.get("parent_id")) in categorias and ow == categorias[str(c["parent_id"])]:
+            continue  # os canais sincronizados herdam a correção da categoria
+        todos_allow, todos_deny = ow.get(gid, (0, 0))
+        for rid, cargo in staff.items():
+            if (base | int(cargo.get("permissions") or 0)) & PERM_ADMIN:
+                continue
+            allow, deny = ow.get(rid, (0, 0))
+            efetiva = ((PERM_USAR_COMANDOS & ~todos_deny) | todos_allow) & ~deny | allow
+            bloqueio_outro_cargo = any(d & PERM_USAR_COMANDOS for a, d in ow.values()) and not allow & PERM_USAR_COMANDOS
+            if not efetiva & PERM_USAR_COMANDOS or bloqueio_outro_cargo:
+                plano.append({"tipo": "canal", "id": str(c["id"]), "nome": c["name"], "cargo": rid,
+                              "dados": {"type": 0, "allow": str(allow | PERM_USAR_COMANDOS),
+                                        "deny": str(deny & ~PERM_USAR_COMANDOS)}})
+    return plano
+
+
+@app.route("/api/reparar-moderacao", methods=["POST"])
+def reparar_moderacao():
+    """Manutenção restrita e desativada quando a chave temporária não está configurada."""
+    chave = os.environ.get("MODERATION_REPAIR_KEY_HASH", "")
+    recebida = hashlib.sha256(request.headers.get("X-Moderation-Repair-Key", "").encode()).hexdigest()
+    if len(chave) != 64 or not hmac.compare_digest(recebida, chave):
+        return jsonify({"ok": False}), 404
+    gid = os.environ.get("DISCORD_GUILD_ID", "").strip()
+    acao = (request.get_json(silent=True) or {}).get("acao", "diagnostico")
+    try:
+        aid = str(discord_req("GET", "/oauth2/applications/@me")["id"])
+        base = f"/applications/{aid}/guilds/{gid}/commands"
+        registrados = discord_req("GET", base)
+        roles = discord_req("GET", f"/guilds/{gid}/roles")
+        canais = discord_req("GET", f"/guilds/{gid}/channels")
+        plano = plano_permissoes_moderacao(gid, roles, canais)
+        existentes = {(c.get("type", 1), c["name"]): c for c in registrados}
+        definicoes = [c for c in COMANDOS if c["name"] in COMANDOS_MODERACAO]
+        pendentes = [c for c in definicoes if existentes.get((c.get("type", 1), c["name"]), {}).get("default_member_permissions") is not None
+                     or (c.get("type", 1), c["name"]) not in existentes]
+        if acao == "comandos":
+            feitos = []
+            for c in pendentes[:5]:
+                atual = existentes.get((c.get("type", 1), c["name"]))
+                if atual:
+                    discord_req("PATCH", f"{base}/{atual['id']}", {"default_member_permissions": None})
+                else:
+                    discord_req("POST", base, c)
+                feitos.append(c["name"])
+            return privado(jsonify({"ok": True, "feitos": feitos, "pendentes_antes": len(pendentes)}))
+        if acao == "permissoes":
+            feitos = []
+            for m in plano[:5]:
+                if m["tipo"] == "cargo":
+                    discord_req("PATCH", f"/guilds/{gid}/roles/{m['id']}", m["dados"], "Comandos de moderacao da staff")
+                else:
+                    discord_req("PUT", f"/channels/{m['id']}/permissions/{m['cargo']}", m["dados"], "Comandos de moderacao da staff")
+                feitos.append({k: v for k, v in m.items() if k != "dados"})
+            return privado(jsonify({"ok": True, "feitos": feitos, "pendentes_antes": len(plano)}))
+        if acao != "diagnostico":
+            return privado(jsonify({"ok": False, "erro": "Ação inválida"}), 400)
+        bot = discord_req("GET", "/users/@me")
+        membro = discord_req("GET", f"/guilds/{gid}/members/{bot['id']}")
+        bot_roles = set(membro.get("roles") or []) | {gid}
+        bot_perm = 0
+        for r in roles:
+            if r["id"] in bot_roles:
+                bot_perm |= int(r.get("permissions") or 0)
+        try:
+            restricoes = discord_req("GET", f"{base}/permissions")
+        except urllib.error.HTTPError as e:
+            restricoes = {"erro": e.code}
+        return privado(jsonify({"ok": True, "comandos_pendentes": [c["name"] for c in pendentes],
+                                "permissoes_pendentes": [{k: v for k, v in m.items() if k != "dados"} for m in plano],
+                                "bot_admin": bool(bot_perm & PERM_ADMIN), "bot_permissoes": str(bot_perm),
+                                "canais": len(canais), "cargos_staff": len([r for r in roles if r["id"] in NIVEL_DO_CARGO]),
+                                "restricoes_integracao": restricoes}))
+    except urllib.error.HTTPError as e:
+        return privado(jsonify({"ok": False, "acao": acao, "erro": f"Discord HTTP {e.code}",
+                                "detalhe": e.read().decode("utf-8", "replace")[:300]}), 502)
 
 
 # ---------------------------------------------------------------------------
