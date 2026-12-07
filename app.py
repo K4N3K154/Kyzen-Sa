@@ -1215,85 +1215,7 @@ def snowflake_ts(sid):
     return ((int(sid) >> 22) + 1420070400000) / 1000
 
 
-BLOX = "https://theblox.com.br/?pid=kyzen"
-DIVULGAR_SO_BLOX = True
-BLOX_LOGO = "https://theblox.com.br/cdn/s/gYzcMXAdJnXPDR89wDWlyo/attachments/17423474473673678imagem.png"
-BLOX_BANNER = "https://theblox.com.br/cdn/s/tK_mrGrcvDuVQ2W4ROcra3/attachments/17946020054027417imagem.webp"
 CANAIS_DIVULGACAO = ["1383947381032095846", "1504915310892024018"]  # #chat-geral e #chat-crew
-BLOX_LEMBRETES = [
-    {"titulo": "🤫 A galera que tá subindo rápido no Vox Seas tem um segredo…",
-     "texto": "Enquanto muita gente paga caro em Robux, quem é da Kyzen entra na **The Blox**, usa o cupom `KYZEN` "
-              "e leva **fruta, espada e gamepass gastando bem menos**.\n\n"
-              "Pronto. Agora você também sabe. 😏"},
-    {"titulo": "👀 Você ainda tá pagando preço cheio no Roblox?",
-     "texto": "Sério mesmo? 😅\n\nQuem é da Kyzen tem **desconto exclusivo** na **The Blox**, a nossa patrocinadora. "
-              "**Mesma fruta, mesma espada, preço menor.**\n\nNo pagamento é só usar o cupom `KYZEN`."},
-    {"titulo": "🍎 E se a fruta dos seus sonhos estivesse a um cupom de distância?",
-     "texto": "Sabe aquela fruta que você vive olhando e pensando *\"um dia eu pego\"*?\n\n"
-              "Com o cupom `KYZEN` na **The Blox**, esse dia pode ser **hoje**. "
-              "O que parecia caro demais fica ao seu alcance. 🔥"},
-    {"titulo": "⚔️ Na próxima war, quem vai estar mais forte: você ou o inimigo?",
-     "texto": "Os inimigos **não têm** o cupom da Kyzen. **Você tem.** 😈\n\n"
-              "Equipamento melhor, gastando menos, na **The Blox**. "
-              "Chega na próxima war preparado e deixa o resto da tripulação orgulhosa. 🏴‍☠️"},
-    {"titulo": "💸 Robux tá caro? A Kyzen deu um jeito nisso.",
-     "texto": "A **The Blox**, nossa patrocinadora, vende itens do Roblox por **menos do que o próprio Roblox**.\n"
-              "E com o cupom `KYZEN` fica **ainda melhor**.\n\n"
-              "Frutas permanentes, espadas, gamepasses… tudo num lugar só. 🛒"},
-    {"titulo": "🏴‍☠️ Só quem é da tripulação sabe disso…",
-     "texto": "Existe um desconto que você **não vai achar em lugar nenhum**: o dono da **The Blox** joga com a gente, "
-              "é da nossa crew e liberou o cupom `KYZEN` **só para a Kyzen**.\n\n"
-              "Vai deixar passar? 👀"},
-]
-ANUNCIO_THEBLOX = """@everyone
-
-# 🤝 A KYZEN AGORA É PATROCINADA PELA THE BLOX!
-
-Tripulação, chegou a parceria que faltava! 🏴‍☠️
-
-A **The Blox** é uma das **maiores lojas de itens de Roblox do Brasil**, e agora é a **patrocinadora oficial da Kyzen**. E não é uma loja qualquer: o dono **joga Vox Seas com a gente e faz parte da nossa crew**. Ou seja, é gente de dentro, que conhece o jogo e quer ver a tripulação forte. ⚓
-
-🎟️ **Cupom exclusivo da Kyzen:** `KYZEN`
-
-💸 Preços **bem melhores do que comprando direto no Roblox**
-🔒 Loja **confiável**, com milhares de clientes
-🍎 Frutas permanentes, espadas, gamepasses e muito mais
-🎁 Um desconto que **só quem é da Kyzen tem**
-
-Sabe aquela fruta ou espada que você queria, mas achava cara demais? **Essa é a hora.** Com o cupom da Kyzen, o que parecia longe fica ao alcance. É a chance de evoluir no Vox Seas gastando menos. 🚀
-
-🛒 **Compre pelo link da Kyzen:**
-https://theblox.com.br/?pid=kyzen
-
-📝 **Como usar:**
-**1.** Entre pelo link acima
-**2.** Escolha o que você quer
-**3.** No pagamento, use o cupom `KYZEN`
-
-Comprando pelo nosso link, você ainda ajuda a Kyzen a crescer. 💙
-
-Bora ficar mais forte e dominar os mares juntos! 🌊⚓"""
-
-
-def divulgacao_blox(agora, turno=0):
-    d = BLOX_LEMBRETES[(int(agora // 86400) * len(HORARIOS_UTC) + turno) % len(BLOX_LEMBRETES)]
-    return {"embeds": [{"author": {"name": "The Blox · parceira oficial da Kyzen", "icon_url": BLOX_LOGO, "url": BLOX},
-                        "title": d["titulo"], "url": BLOX, "color": 0x1E90FF, "description": d["texto"],
-                        "thumbnail": {"url": BLOX_LOGO}, "image": {"url": BLOX_BANNER},
-                        "footer": {"text": "Kyzen SA • patrocinada pela The Blox • comprando pelo link você ajuda a crew"}}],
-            "components": [{"type": 1, "components": [
-                {"type": 2, "style": 5, "label": "🛒 Comprar com o cupom KYZEN", "url": BLOX}]}],
-            "allowed_mentions": {"parse": []}}
-
-
-def anunciar_theblox(token):
-    """Anúncio único do patrocínio no #anúncios (não repete se já foi postado)."""
-    for m in discord_get("/channels/1383990514701041836/messages?limit=50", token):
-        if "theblox.com.br/?pid=kyzen" in (m.get("content") or ""):
-            return {"ok": True, "enviou": False, "motivo": "já foi anunciado", "id": m.get("id")}
-    r = discord_post("/channels/1383990514701041836/messages", token,
-                     {"content": ANUNCIO_THEBLOX, "allowed_mentions": {"parse": ["everyone"]}})
-    return {"ok": True, "enviou": True, "id": r.get("id"), "everyone": r.get("mention_everyone")}
 
 
 def decidir_divulgacao(msgs, bot_id, agora):
@@ -1302,7 +1224,7 @@ def decidir_divulgacao(msgs, bot_id, agora):
     for m in msgs:  # da mais nova para a mais antiga
         autor = m.get("author") or {}
         if str(autor.get("id")) == bot_id and m.get("embeds") and \
-                any(SITE in (e.get("url") or "") or "theblox.com.br" in (e.get("url") or "")
+                any(SITE in (e.get("url") or "")
                     or "discord.gg/" in (e.get("url") or "") for e in m["embeds"]):
             if agora - snowflake_ts(m["id"]) < DIVULGAR_INTERVALO_H * 3600:
                 return False, "divulgou há pouco tempo"
@@ -1322,10 +1244,6 @@ def decidir_divulgacao(msgs, bot_id, agora):
 def montar_divulgacao(agora):
     hora = int(agora // 3600) % 24
     turno = min(range(len(HORARIOS_UTC)), key=lambda i: abs(HORARIOS_UTC[i] - hora))
-    if DIVULGAR_SO_BLOX:
-        return divulgacao_blox(agora, turno)
-    if HORARIOS_UTC[turno] == 15:
-        return divulgacao_blox(agora, turno)
     d = DIVULGACOES[(int(agora // 86400) * len(HORARIOS_UTC) + turno) % len(DIVULGACOES)]
     ancora = d["ancora"]
     botoes = sorted(BOTOES, key=lambda x: x[1] != ancora)  # o tema do texto vem primeiro
@@ -1354,11 +1272,6 @@ def divulgar():
         except Exception as e:  # noqa: BLE001  (o sorteio não pode travar a divulgação)
             app.logger.error("sorteios: %s", str(e)[:160])
     token = os.environ.get("DISCORD_BOT_TOKEN", "").strip()
-    if request.args.get("anuncio") == "theblox" and debug_ok():  # anúncio único do patrocínio
-        try:
-            return jsonify(anunciar_theblox(token))
-        except urllib.error.URLError as e:
-            return jsonify({"ok": False, "motivo": str(e)[:120]}), 502
     agora = time.time()
     try:
         bot_id = str(discord_get("/users/@me", token)["id"])
@@ -2062,7 +1975,6 @@ COMANDOS = [
     {"name": "evento", "description": "Próximo evento do servidor"},
     {"name": "frota", "description": "Top 3 da Frota (só para quem é da crew)"},
     {"name": "site", "description": "Site da Kyzen SA com Trello, Frota e eventos"},
-    {"name": "cupom", "description": "Cupom de desconto da Kyzen na The Blox, nossa parceira"},
 ]
 
 
@@ -2650,7 +2562,6 @@ AJUDA = [
     ("⚔️ Entrar na crew", "Formulário no <#1398726258157949148>"),
     ("🎉 Sorteios", "Reaja com 🎉 na mensagem do sorteio para participar"),
     ("⚔️ Raids e bosses", "Use `/raid` no canal de raids para chamar a galera"),
-    ("🎟️ Cupom da The Blox", "Use `/cupom`: desconto exclusivo da Kyzen na The Blox, nossa parceira"),
     ("💡 Sugestões", "Use `/sugerir` e a galera vota com 👍 / 👎 no <#1384921966254882958>"),
     ("🎫 Ajuda e denúncias", "Abra um ticket no <#1398749616832254002> · `/denunciar` mostra o passo a passo"),
     ("🎵 Música", "Entre numa call e use **/play** do **Jockie Music**"),
@@ -5857,7 +5768,7 @@ def interacao_subcrew(d, tipo, dados, nome, opcoes, uid):
     return None
 
 
-PUBLICOS = {"codigos", "fruta", "ilha", "drop", "evento", "site", "cupom", "raid", "painel-crew"}
+PUBLICOS = {"codigos", "fruta", "ilha", "drop", "evento", "site", "raid", "painel-crew"}
 
 
 def adiar_interacao(d, tipo, nome):
@@ -5928,15 +5839,7 @@ def _tratar_interacao(d, tipo, dados, nome, opcoes, uid):
                         privada=True, componentes=[])
     try:
         if nome == "cupom":
-            return resposta({"author": {"name": "The Blox · parceira oficial da Kyzen", "icon_url": BLOX_LOGO},
-                             "title": "🎟️ Cupom KYZEN na The Blox", "url": BLOX, "color": 0x1E90FF,
-                             "thumbnail": {"url": BLOX_LOGO},
-                             "description": "Quem é da Kyzen tem **desconto exclusivo** na **The Blox**, a nossa "
-                                            "patrocinadora: frutas, espadas e gamepasses por **menos do que no "
-                                            "próprio Roblox**.\n\n🎟️ Cupom: **`KYZEN`**\n"
-                                            "🛒 Entre pelo link e use o cupom no pagamento."},
-                            componentes=[{"type": 1, "components": [
-                                {"type": 2, "style": 5, "label": "🛒 Comprar com o cupom KYZEN", "url": BLOX}]}])
+            return resposta(texto="Este comando foi desativado.", privada=True, componentes=[])
         if nome == "codigos":
             return cmd_codigos()
         if nome == "fruta":
